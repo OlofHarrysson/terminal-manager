@@ -2,6 +2,28 @@ import { test, expect, type Page } from "@playwright/test";
 import type { ProjectState } from "../src/types/ui";
 
 const NOW = Date.parse("2026-09-28T14:00:00Z");
+
+test("Open app asks the host to use its default browser and shows launch failures", async ({ page }) => {
+  const mock = await fixture(page);
+  const current = projects();
+  Object.assign(current[0].services[0], { effectiveUrl: "http://localhost:3000", ready: true });
+  mock.update(current);
+  await page.reload();
+  let fail = true;
+  const requests: unknown[] = [];
+  await page.route("**/api/apps/open", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill(fail ? { status: 500, json: { error: "Browser launch failed" } } : { json: { ok: true } });
+  });
+  const open = page.getByRole("button", { name: "Open Recent project web", exact: true });
+  await open.click();
+  await expect(page.locator(".overview-project [role=alert]")).toHaveText("Browser launch failed");
+  fail = false;
+  await open.click();
+  await expect(page.locator(".overview-project [role=alert]")).toHaveCount(0);
+  expect(requests).toEqual(Array(2).fill({ projectId: "recent", serviceName: "web" }));
+  expect(page.context().pages()).toHaveLength(1);
+});
 function projects(): ProjectState[] {
   const service = (name: string, hours: number, running = true) => ({ name, cmd: `npm run ${name}`, running, status: running ? "ready" : "stopped", startedAt: new Date(NOW - hours * 3600000).toISOString(), runId: running ? `run-${name}` : undefined });
   return [

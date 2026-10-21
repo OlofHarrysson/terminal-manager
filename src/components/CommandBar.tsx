@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { OpenAppButton } from "./OpenAppButton";
 import { serviceLifecycleStatus } from "../lib/devrunUtils";
 import type { ProcessAction, ProjectServiceState, ProjectState } from "../types/ui";
 
@@ -6,10 +7,11 @@ interface CommandBarProps {
   selectedProject: ProjectState | null;
   selectedService: ProjectServiceState | null;
   onOpenLog?: (project: ProjectState, service: ProjectServiceState) => Promise<void>;
+  onOpenApp?: () => Promise<void>;
   onAction: (action: ProcessAction, project: ProjectState, service: ProjectServiceState) => Promise<void>;
 }
 
-export function CommandBar({ selectedProject, selectedService, onOpenLog, onAction }: CommandBarProps) {
+export function CommandBar({ selectedProject, selectedService, onOpenLog, onOpenApp, onAction }: CommandBarProps) {
   const [pending, setPending] = useState<ProcessAction | null>(null);
   const status = serviceLifecycleStatus(selectedService);
   const openAppUrl = selectedService?.running && status === "ready" ? selectedService.effectiveUrl : null;
@@ -40,7 +42,7 @@ export function CommandBar({ selectedProject, selectedService, onOpenLog, onActi
               {typeof selectedService.port === "number" && <span className="service-port">:{selectedService.port}</span>}
             </div>
             <div className="service-actions" aria-label="Service actions" aria-busy={Boolean(pending)}>
-              {openAppUrl && <a id="cmd-open-app-link" className="btn btn-sm btn-primary" href={openAppUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
+              {openAppUrl && <OpenAppButton key={`${selectedProject.id}/${selectedService.name}`} id="cmd-open-app-link" className="btn btn-sm btn-primary" projectId={selectedProject.id} serviceName={selectedService.name} onOpen={onOpenApp} />}
               {!selectedService.running ? (
                 <button id="cmd-start-btn" type="button" className="btn btn-sm btn-primary" disabled={Boolean(pending)} onClick={() => { void act("start"); }}>{pending === "start" ? "Starting…" : "Start"}</button>
               ) : (

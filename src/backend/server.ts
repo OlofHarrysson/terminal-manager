@@ -14,6 +14,7 @@ import {
 } from "./config";
 import { PortUnavailableError, ProcessManager } from "./processManager";
 import { getPortAssignment } from "./portReservations";
+import { openApp } from "./openApp";
 import type { ProjectConfig, ProjectService, ProjectState, RegistryEntry } from "./types";
 
 const PORT = Number(process.env.PORT || 4317);
@@ -521,6 +522,17 @@ app.get("/api/capabilities", (_req, res) => {
         description:
           "Returns terminal output tail. Use for verbose runtime logs, separate from event history.",
       },
+      openApp: {
+        method: "POST",
+        path: "/api/apps/open",
+        body: {
+          projectId: "optional string (projectId or projectPath/cwd required)",
+          projectPath: "optional string",
+          cwd: "optional string alias for projectPath",
+          serviceName: "optional string (defaults to project.defaultService)",
+        },
+        description: "Opens a ready service's verified HTTP(S) URL in the host OS default browser.",
+      },
       processControl: [
         {
           method: "POST",
@@ -890,6 +902,29 @@ app.get("/api/logs", (req, res) => {
             runId || undefined,
           ),
   });
+});
+
+app.post("/api/apps/open", async (req, res) => {
+  const projectResult = resolveProjectFromLocator(req.body || {});
+  if (!projectResult.ok) {
+    return res.status(projectResult.status).json({ error: projectResult.error });
+  }
+  let service: ProjectService;
+  try {
+    service = resolveService(projectResult.project, req.body?.serviceName).service;
+  } catch (error) {
+    return res.status(404).json({ error: error instanceof Error ? error.message : "Service not found" });
+  }
+  const run = processes.getRunInfo(projectResult.project.id, service.name);
+  if (!run.running || !run.ready || !run.effectiveUrl) {
+    return res.status(409).json({ error: "Service has no ready app URL. Refresh and try again once it is running." });
+  }
+  try {
+    await openApp(run.effectiveUrl);
+    return res.json({ ok: true, effectiveUrl: run.effectiveUrl });
+  } catch (error) {
+    return res.status(500).json({ error: error instanceof Error ? error.message : "Failed to open app" });
+  }
 });
 
 app.get("/api/history", (req, res) => {

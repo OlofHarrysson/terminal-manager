@@ -32,7 +32,7 @@ async function mockWorkspace(page: Page, status = "stopped", count = 33) {
       if (service) Object.assign(service, { running: action !== "stop", status: action === "stop" ? "stopped" : "ready", ready: action !== "stop", runId: action === "stop" ? undefined : "run-web" });
       return route.fulfill({ json: { ok: true } });
     }
-    if (url.pathname === "/api/logs/open") return route.fulfill({ json: { ok: true } });
+    if (url.pathname === "/api/logs/open" || url.pathname === "/api/apps/open") return route.fulfill({ json: { ok: true } });
     if (req.method() === "DELETE") {
       projects = projects.filter((entry) => entry.id !== url.pathname.split("/").pop());
       return route.fulfill({ status: 204 });
@@ -78,7 +78,12 @@ test("actions follow lifecycle, preserve API targets, and expose log details", a
   await expect(page.locator("#cmd-stop-btn")).toHaveCount(0);
   await expect(page.locator("#cmd-restart-btn")).toHaveCount(0);
   await page.locator("#cmd-start-btn").click();
-  await expect(page.locator("#cmd-open-app-link")).toHaveAttribute("href", "http://localhost:3000");
+  const openApp = page.locator("#cmd-open-app-link");
+  await expect(openApp).toBeVisible();
+  const openRequest = page.waitForRequest("**/api/apps/open");
+  await openApp.click();
+  expect((await openRequest).postDataJSON()).toEqual({ projectId: "fixture", serviceName: "web" });
+  expect(page.context().pages()).toHaveLength(1);
   await expect(page.locator("#cmd-start-btn")).toHaveCount(0);
   await page.locator("#cmd-restart-btn").click();
   await expect.poll(() => actions.length).toBe(2);

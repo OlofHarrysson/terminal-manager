@@ -230,6 +230,7 @@ Notes:
 - `GET /api/logs` includes `runId` in the response and accepts optional `runId` query param to fetch only that run's logs.
 - `GET /api/logs` supports `chars` (200-50,000) and `lines` (1-500); when `lines` is provided it takes precedence over `chars`.
 - `POST /api/logs/open` opens the current or requested run log file with the host OS default app.
+- `POST /api/apps/open` opens a ready service's verified HTTP(S) URL in the host OS default browser. Accepts `projectId` or `projectPath`/`cwd`, plus optional `serviceName` (defaults to the project's default service). Returns 409 when no ready app URL exists and reports OS launch failures. Both Open app controls use this endpoint.
 - Runtime metadata is currently pipe-only (`terminalMode="pipe"`, `ptyAvailable=false`).
 - `WS /ws` accepts optional `runId` query param to ensure terminal attach targets the expected run.
 

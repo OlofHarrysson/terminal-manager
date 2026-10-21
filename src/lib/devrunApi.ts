@@ -29,6 +29,14 @@ async function request<T>(
 }
 
 export const devrunApi = {
+  openApp(projectId: string, serviceName: string): Promise<{ ok: true }> {
+    return request("/api/apps/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId, serviceName }),
+    }, "Failed to open app");
+  },
+
   state(signal?: AbortSignal): Promise<StateResponse> {
     return request<StateResponse>("/api/state", { signal }, "Failed to load state");
   },

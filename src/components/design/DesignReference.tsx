@@ -72,6 +72,7 @@ export function DesignReference() {
           <p>These are the workspace’s CommandBar and HistoryPanel. Start, stop, and restart change only this local sample. Their layout and theme are shared with the main workspace.</p>
           <div id="component-demo" data-theme={theme}>
             <CommandBar selectedProject={project} selectedService={service}
+              onOpenApp={async () => { setMessage("Demo: no browser is opened."); }}
               {...{ onOpenLog: async () => { setMessage("Demo: no log file is opened."); } }}
               onAction={async (action) => {
                 const running = action !== "stop";

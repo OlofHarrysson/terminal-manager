@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { OpenAppButton } from "../components/OpenAppButton";
 import { useProjectOverview } from "../hooks/useProjectOverview";
 import { serviceKey, serviceLifecycleStatus } from "../lib/devrunUtils";
 import { elapsed, projectHref, projectTime, startTime } from "../lib/overview";
@@ -77,7 +78,7 @@ export default function HomePage() {
                     {service.running && <span className="overview-duration" title={started !== null ? new Date(started).toLocaleString() : undefined}>{started !== null ? `Running for ${elapsed(started, now)}` : "Start time unknown"}</span>}
                   </div>
                   <div className="overview-service-actions">
-                    {service.running && status === "ready" && service.effectiveUrl && <a className="overview-open" href={service.effectiveUrl} target="_blank" rel="noreferrer" aria-label={`Open ${project.name} ${service.name}`}>Open app <span aria-hidden="true">↗</span></a>}
+                    {service.running && status === "ready" && service.effectiveUrl && <OpenAppButton className="overview-open" projectId={project.id} serviceName={service.name} label={`Open ${project.name} ${service.name}`} />}
                     <button type="button" className={`btn btn-sm btn-ghost${service.running ? " overview-stop" : ""}`} aria-label={`${service.running ? "Stop" : "Start"} ${project.name} ${service.name}`} disabled={Boolean(pending) || Boolean(app.error)} onClick={() => { void app.act(service.running ? "stop" : "start", project, service); }}>{pending ? pending.action === "stop" ? "Stopping…" : "Starting…" : service.running ? "Stop" : "Start"}</button>
                   </div>
                 </div>;
