@@ -19,6 +19,11 @@ See `docs/VISION.md` for priorities and `DESIGN.md` for implemented UX and accep
 - `scripts/`: local validation utilities (for example `smoke-api.mjs`).
 - `dist/` and `.devrun/`: generated build/runtime artifacts (ignored by Git).
 
+## Project memory
+
+Read `docs/project-memory/current-state.md` first for where the project stands and
+recent decisions. `digest.md` and `threads/` hold summaries of settled chats.
+
 ## Documentation Index
 - `README.md`: primary product overview, setup, runtime model, and API contract reference for this repo.
 - `docs/USER-GUIDE.md`: first-time user walkthrough of the UI and service model.
