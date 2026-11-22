@@ -9,6 +9,10 @@ Updated: 2026-11-21
 - Watch out: service load shows up in Activity Monitor as iTerm; check per-service
   process trees to find the real consumer.
 
+## Needs Olof
+
+- [40] Finish or drop the uncommitted persistent run log change. Why: Three backend files of unknown origin sit uncommitted in the tool every agent uses to run services.
+
 ## Now
 
 - Register project roots, configure named services, start/stop/restart them, view
