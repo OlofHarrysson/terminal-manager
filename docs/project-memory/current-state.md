@@ -2,12 +2,9 @@ Updated: 2026-11-21
 
 ## TL;DR
 
-- Terminal Manager is the shared local runtime agents use to start, stop and inspect
-  project services, with a UI Olof mainly uses for cleanup.
-- Latest committed work (2026-10-21) opens managed apps in the default browser;
-  uncommitted backend changes add persistent run log files.
-- Watch out: service load shows up in Activity Monitor as iTerm; check per-service
-  process trees to find the real consumer.
+- Terminal Manager is the shared local runtime agents use to run project services.
+- Uncommitted backend changes add persistent run log files.
+- Watch out: service load shows up as iTerm in Activity Monitor.
 
 ## Needs Olof
 
