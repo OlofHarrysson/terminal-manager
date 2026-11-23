@@ -3,12 +3,12 @@ Updated: 2026-11-21
 ## TL;DR
 
 - Terminal Manager is the shared local runtime agents use to run project services.
-- Uncommitted backend changes add persistent run log files.
+- Every service run writes a durable log file; each service keeps its newest 50.
 - Watch out: service load shows up as iTerm in Activity Monitor.
 
 ## Needs Olof
 
-- [40] Finish or drop the uncommitted persistent run log change. Why: Three backend files of unknown origin sit uncommitted in the tool every agent uses to run services.
+- Nothing waiting on Olof.
 
 ## Now
 
@@ -20,12 +20,12 @@ Updated: 2026-11-21
 ## In progress
 
 - No unsettled T3 threads.
-- Uncommitted: `src/backend/processManager.ts`, `server.ts`, `types.ts` write each
-  run's log to `.devrun/runtime/logs` and read log tails from it (origin not
-  recorded in a settled chat). Untracked `docs/research/` (2026-09-20 market research).
+- Untracked `docs/research/` (2026-09-20 market research).
 
 ## Recent decisions
 
+- 2026-11-23: Committed the durable run log backend. Its UI, docs and tests landed in
+  `4f01460` (2026-09-28) without it; added a 50-logs-per-service cap.
 - 2026-11-08: Attribute CPU per service by walking its process tree.
   ([thread](threads/2026-11-08-battery-heavy-project.md))
 - 2026-10-21 (from git): managed apps open in the system default browser (`93d6bae`).
@@ -35,7 +35,3 @@ Updated: 2026-11-21
 ## Known problems
 
 - No built-in per-service CPU or memory view (inferred from the battery investigation).
-
-## Likely next steps
-
-- Finish or drop the uncommitted persistent run log change.

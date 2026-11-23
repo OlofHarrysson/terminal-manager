@@ -46,6 +46,7 @@ type RuntimeMetadata = {
 type RunInfo = {
   runId?: string;
   lastRunId?: string;
+  logFilePath?: string;
   running: boolean;
   status: ServiceStatus;
   ready: boolean;
@@ -70,6 +71,7 @@ type Session = {
   runner: ProcessRunner;
   startedAt: string;
   logBuffer: string;
+  logFilePath: string;
   clients: Set<WebSocket>;
   inputBuffer: string;
   runtime: RuntimeMetadata;
@@ -82,6 +84,7 @@ type Session = {
 type RecentLog = {
   runId: string;
   logBuffer: string;
+  logFilePath?: string;
   exitCode: number;
   exitedAt: string;
   startedAt: string;
@@ -118,10 +121,13 @@ export type OrphanCleanupReport = {
 };
 
 const MAX_LOG_CHARS = 120_000;
+const MAX_LOG_FILE_TAIL_READ_CHARS = 2_000_000;
+const MAX_RUN_LOGS_PER_SERVICE = 50;
 const MAX_RECENT_LOGS = 100;
 const HISTORY_RETENTION = 100;
 const READY_GRACE_MS = 2500;
 const LOCAL_STORAGE_RUNTIME_DIR = path.join(DEVRUN_HOME, "runtime", "localstorage");
+const RUN_LOG_DIR = path.join(DEVRUN_HOME, "runtime", "logs");
 const OWNED_RUNS_PATH = path.join(DEVRUN_HOME, "runtime", "owned-runs.json");
 const RESTART_PORT_RELEASE_TIMEOUT_MS = 4000;
 const PORT_RELEASE_POLL_MS = 120;
@@ -151,6 +157,81 @@ function makeKey(projectId: string, serviceName: string) {
 
 function marker(text: string, at = new Date().toISOString()) {
   return `[${at}] ${text}\n`;
+}
+
+function safePathSegment(value: string) {
+  const normalized = value.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 96);
+  return normalized || "unnamed";
+}
+
+function createRunLogFilePath(projectId: string, serviceName: string, runId: string) {
+  return path.join(
+    RUN_LOG_DIR,
+    safePathSegment(projectId),
+    safePathSegment(serviceName),
+    `${safePathSegment(runId)}.log`,
+  );
+}
+
+function pruneRunLogs(serviceLogDir: string) {
+  const entries = fs
+    .readdirSync(serviceLogDir)
+    .filter((name) => name.endsWith(".log"))
+    .map((name) => {
+      const filePath = path.join(serviceLogDir, name);
+      return { filePath, mtimeMs: fs.statSync(filePath).mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  for (const entry of entries.slice(MAX_RUN_LOGS_PER_SERVICE)) {
+    fs.rmSync(entry.filePath, { force: true });
+  }
+}
+
+function writeInitialRunLog(filePath: string, output: string) {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, output, "utf8");
+    pruneRunLogs(path.dirname(filePath));
+  } catch {
+    // Keep process execution working even when durable log creation fails.
+  }
+}
+
+function appendRunLog(filePath: string, chunk: string) {
+  try {
+    fs.appendFileSync(filePath, chunk, "utf8");
+  } catch {
+    // Keep process execution working even when durable log append fails.
+  }
+}
+
+function readLogFileTail(filePath: string, chars: number) {
+  if (chars <= 0 || !fs.existsSync(filePath)) {
+    return "";
+  }
+
+  const stat = fs.statSync(filePath);
+  const start = Math.max(0, stat.size - chars);
+  const length = stat.size - start;
+  if (length <= 0) {
+    return "";
+  }
+
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, start);
+    return buffer.toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function readLogFileTailLines(filePath: string, lines: number) {
+  const output = readLogFileTail(filePath, MAX_LOG_FILE_TAIL_READ_CHARS);
+  const chunks = output.match(/[^\n]*\n|[^\n]+/g) || [];
+  return chunks.slice(-lines).join("");
 }
 
 function trimPunctuation(raw: string) {
@@ -1014,12 +1095,17 @@ export class ProcessManager {
   }
 
   private appendLog(session: Session, chunk: string) {
+    if (!chunk) {
+      return;
+    }
+
     session.logBuffer = `${session.logBuffer}${chunk}`;
     if (session.logBuffer.length > MAX_LOG_CHARS) {
       session.logBuffer = session.logBuffer.slice(
         session.logBuffer.length - MAX_LOG_CHARS,
       );
     }
+    appendRunLog(session.logFilePath, chunk);
   }
 
   private isSessionReady(session: Session) {
@@ -1141,6 +1227,9 @@ export class ProcessManager {
         : project.root;
       const runId = randomUUID();
       const startedAt = new Date().toISOString();
+      const initialLog = `${marker(`[run ${runId}]`, startedAt)}${marker(`$ ${service.cmd}`, startedAt)}`;
+      const logFilePath = createRunLogFilePath(project.id, service.name, runId);
+      writeInitialRunLog(logFilePath, initialLog);
 
       const runner = createPipeRunner(
         shell,
@@ -1158,7 +1247,8 @@ export class ProcessManager {
         launchPort,
         runner,
         startedAt,
-        logBuffer: `${marker(`[run ${runId}]`, startedAt)}${marker(`$ ${service.cmd}`, startedAt)}`,
+        logBuffer: initialLog,
+        logFilePath,
         clients: new Set<WebSocket>(),
         inputBuffer: "",
         runtime: {
@@ -1264,8 +1354,10 @@ export class ProcessManager {
             warnings: [...session.runtime.warnings],
             effectiveUrl: session.runtime.effectiveUrl,
             port: session.runtime.port,
+            requestedPort: session.runtime.requestedPort,
             readyHintSeen: session.runtime.readyHintSeen,
           },
+          logFilePath: session.logFilePath,
           exitWasRestartReplace: replacedByRestart,
           exitWasStopRequest: stopRequested,
         });
@@ -1473,6 +1565,7 @@ export class ProcessManager {
         effectiveUrl: session.runtime.effectiveUrl,
         port: session.runtime.port,
         requestedPort: session.runtime.requestedPort,
+        logFilePath: session.logFilePath,
       }),
     );
     if (replay && session.logBuffer) {
@@ -1499,6 +1592,7 @@ export class ProcessManager {
       return {
         runId: session.runId,
         lastRunId: session.runId,
+        logFilePath: session.logFilePath,
         running: true,
         status: ready ? "ready" : "starting",
         ready,
@@ -1520,6 +1614,7 @@ export class ProcessManager {
     return {
       runId: undefined,
       lastRunId: recent?.runId,
+      logFilePath: recent?.logFilePath,
       running: false,
       status,
       ready: false,
@@ -1546,12 +1641,16 @@ export class ProcessManager {
       return "";
     }
 
-    const buffer = this.getLogBuffer(projectId, serviceName, expectedRunId);
-    if (!buffer) {
+    const source = this.getLogSource(projectId, serviceName, expectedRunId);
+    if (!source) {
       return "";
     }
 
-    return buffer.slice(-chars);
+    if (source.logFilePath && fs.existsSync(source.logFilePath)) {
+      return readLogFileTail(source.logFilePath, chars);
+    }
+
+    return source.logBuffer.slice(-chars);
   }
 
   getLogTailLines(
@@ -1564,17 +1663,25 @@ export class ProcessManager {
       return "";
     }
 
-    const buffer = this.getLogBuffer(projectId, serviceName, expectedRunId);
-    if (!buffer) {
+    const source = this.getLogSource(projectId, serviceName, expectedRunId);
+    if (!source) {
       return "";
     }
 
+    if (source.logFilePath && fs.existsSync(source.logFilePath)) {
+      return readLogFileTailLines(source.logFilePath, lines);
+    }
+
     // Keep line endings intact while taking the newest N lines.
-    const chunks = buffer.match(/[^\n]*\n|[^\n]+/g) || [];
+    const chunks = source.logBuffer.match(/[^\n]*\n|[^\n]+/g) || [];
     return chunks.slice(-lines).join("");
   }
 
-  private getLogBuffer(
+  getLogFilePath(projectId: string, serviceName: string, expectedRunId?: string) {
+    return this.getLogSource(projectId, serviceName, expectedRunId)?.logFilePath;
+  }
+
+  private getLogSource(
     projectId: string,
     serviceName: string,
     expectedRunId?: string,
@@ -1583,19 +1690,41 @@ export class ProcessManager {
     const session = this.sessions.get(key);
     if (session) {
       if (expectedRunId && expectedRunId !== session.runId) {
-        return "";
+        return null;
       }
-      return session.logBuffer;
+      return {
+        logBuffer: session.logBuffer,
+        logFilePath: session.logFilePath,
+      };
     }
 
     const recent = this.recentLogs.get(key);
     if (!recent) {
-      return "";
+      if (expectedRunId) {
+        const logFilePath = createRunLogFilePath(projectId, serviceName, expectedRunId);
+        if (fs.existsSync(logFilePath)) {
+          return {
+            logBuffer: "",
+            logFilePath,
+          };
+        }
+      }
+      return null;
     }
     if (expectedRunId && expectedRunId !== recent.runId) {
-      return "";
+      const logFilePath = createRunLogFilePath(projectId, serviceName, expectedRunId);
+      if (fs.existsSync(logFilePath)) {
+        return {
+          logBuffer: "",
+          logFilePath,
+        };
+      }
+      return null;
     }
 
-    return recent.logBuffer;
+    return {
+      logBuffer: recent.logBuffer,
+      logFilePath: recent.logFilePath,
+    };
   }
 }

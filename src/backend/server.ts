@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import http, { type IncomingMessage } from "http";
 import type { Socket } from "net";
+import { spawn } from "child_process";
 import express, { type Response } from "express";
 import next from "next";
 import { WebSocketServer } from "ws";
@@ -342,6 +343,7 @@ function buildProcessPayload(
     status: runInfo.status,
     ready: runInfo.ready,
     runId: runInfo.runId || runInfo.lastRunId || null,
+    logFilePath: runInfo.logFilePath || null,
     startedAt: runInfo.startedAt || null,
     terminalMode: runInfo.terminalMode || null,
     ptyAvailable:
@@ -406,6 +408,7 @@ function buildProjectState(project: RegistryEntry): ProjectState {
           ready: runInfo.ready,
           runId: runInfo.runId,
           lastRunId: runInfo.lastRunId,
+          logFilePath: runInfo.logFilePath,
           startedAt: runInfo.startedAt,
           terminalMode: runInfo.terminalMode,
           ptyAvailable: runInfo.ptyAvailable,
@@ -476,6 +479,38 @@ function parseIntegerQuery(
   return { ok: true as const, value };
 }
 
+function openLocalFile(filePath: string) {
+  if (!fs.existsSync(filePath)) {
+    return {
+      ok: false as const,
+      status: 404,
+      error: "Log file not found",
+    };
+  }
+
+  const opener =
+    process.platform === "darwin"
+      ? { command: "open", args: [filePath] }
+      : process.platform === "win32"
+        ? { command: "cmd", args: ["/c", "start", "", filePath] }
+        : { command: "xdg-open", args: [filePath] };
+
+  try {
+    const child = spawn(opener.command, opener.args, {
+      detached: true,
+      stdio: "ignore",
+    });
+    child.unref();
+    return { ok: true as const };
+  } catch (error) {
+    return {
+      ok: false as const,
+      status: 500,
+      error: error instanceof Error ? error.message : "Failed to open log file",
+    };
+  }
+}
+
 app.get("/api/state", (_req, res) => {
   res.json(buildState());
 });
@@ -520,7 +555,20 @@ app.get("/api/capabilities", (_req, res) => {
           runId: "optional string",
         },
         description:
-          "Returns terminal output tail. Use for verbose runtime logs, separate from event history.",
+          "Returns durable terminal output tail plus logFilePath when available. Use for verbose runtime logs, separate from event history.",
+      },
+      openLog: {
+        method: "POST",
+        path: "/api/logs/open",
+        body: {
+          projectId: "optional string (projectId or projectPath/cwd required)",
+          projectPath: "optional string (absolute or relative path)",
+          cwd: "optional string alias for projectPath",
+          serviceName: "optional string (defaults to project.defaultService)",
+          runId: "optional string",
+        },
+        description:
+          "Opens the durable run log file with the host OS default app for local inspection.",
       },
       openApp: {
         method: "POST",
@@ -864,6 +912,7 @@ app.get("/api/logs", (req, res) => {
     terminalMode: runInfo.terminalMode || null,
     ptyAvailable:
       typeof runInfo.ptyAvailable === "boolean" ? runInfo.ptyAvailable : null,
+    logFilePath: runInfo.logFilePath || null,
     effectiveUrl: runInfo.effectiveUrl || null,
     port:
       typeof runInfo.port === "number"
@@ -925,6 +974,59 @@ app.post("/api/apps/open", async (req, res) => {
   } catch (error) {
     return res.status(500).json({ error: error instanceof Error ? error.message : "Failed to open app" });
   }
+});
+
+app.post("/api/logs/open", (req, res) => {
+  const projectResult = resolveProjectFromLocator({
+    projectId: req.body?.projectId,
+    projectPath: req.body?.projectPath,
+    cwd: req.body?.cwd,
+  });
+  if (!projectResult.ok) {
+    return res
+      .status(projectResult.status)
+      .json({ error: projectResult.error, hint: projectResult.hint });
+  }
+
+  let resolvedService: ReturnType<typeof resolveService>;
+  try {
+    resolvedService = resolveService(projectResult.project, req.body?.serviceName);
+  } catch (error) {
+    return res.status(404).json({
+      error: error instanceof Error ? error.message : "Service not found",
+      hint: "Call GET /api/state and inspect project.services[].name/defaultService.",
+    });
+  }
+
+  const requestedRunId =
+    typeof req.body?.runId === "string" && req.body.runId.trim()
+      ? req.body.runId.trim()
+      : undefined;
+  const logFilePath = processes.getLogFilePath(
+    projectResult.project.id,
+    resolvedService.service.name,
+    requestedRunId,
+  );
+  if (!logFilePath) {
+    return res.status(404).json({
+      error: "No durable log file is available for this service run.",
+      hint: "Start or restart the service after durable logging is enabled.",
+    });
+  }
+
+  const opened = openLocalFile(logFilePath);
+  if (!opened.ok) {
+    return res.status(opened.status).json({ error: opened.error });
+  }
+
+  const runInfo = processes.getRunInfo(projectResult.project.id, resolvedService.service.name);
+  return res.json({
+    ok: true,
+    projectId: projectResult.project.id,
+    serviceName: resolvedService.service.name,
+    runId: requestedRunId || runInfo.runId || runInfo.lastRunId || null,
+    logFilePath,
+  });
 });
 
 app.get("/api/history", (req, res) => {

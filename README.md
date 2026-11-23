@@ -225,7 +225,7 @@ Notes:
 - Stopped services retain `lastRunId` in `GET /api/state` when recent logs are available.
 - Runtime snapshots expose `status` (`starting|ready|stopped|error`) and `ready` to avoid log-scraping for readiness.
 - `effectiveUrl` is the verified local app URL when Terminal Manager can confirm one; prefer it over reconstructing a URL manually. It uses `localhost` when safe and falls back to a numeric loopback URL only when `localhost` is ambiguous.
-- New service runs write durable logs under `.devrun/runtime/logs/<projectId>/<serviceName>/<runId>.log`.
+- New service runs write durable logs under `.devrun/runtime/logs/<projectId>/<serviceName>/<runId>.log`. Each service keeps its newest 50 run logs.
 - `GET /api/state` and `GET /api/logs` include `logFilePath` when a durable log exists for the current or latest run.
 - `GET /api/logs` includes `runId` in the response and accepts optional `runId` query param to fetch only that run's logs.
 - `GET /api/logs` supports `chars` (200-50,000) and `lines` (1-500); when `lines` is provided it takes precedence over `chars`.

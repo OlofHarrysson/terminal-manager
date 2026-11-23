@@ -279,6 +279,11 @@ async function main() {
     assert(logs.serviceName === started.process.serviceName, "Expected serviceName in /api/logs");
     assert(typeof logs.output === "string", "Expected output string in /api/logs");
     assert(logs.output.includes("$ npm run dev"), "Expected command marker in /api/logs output");
+    assert(typeof logs.logFilePath === "string", "Expected logFilePath in /api/logs");
+    assert(
+      fs.readFileSync(logs.logFilePath, "utf8").includes("$ npm run dev"),
+      "Expected durable run log file to contain the command marker",
+    );
 
     const logsByLines = await requestJson(
       `${baseUrl}/api/logs?projectPath=${encodeURIComponent(tempProjectRoot)}&lines=500`,
@@ -300,6 +305,14 @@ async function main() {
       tempProjectRoot,
       (_project, candidateService) =>
         candidateService.running === false && candidateService.status === "stopped",
+    );
+
+    const stoppedRunLogs = await requestJson(
+      `${baseUrl}/api/logs?projectPath=${encodeURIComponent(tempProjectRoot)}&runId=${started.process.runId}&lines=500`,
+    );
+    assert(
+      stoppedRunLogs.output.includes("$ npm run dev"),
+      "Expected stopped run logs to remain readable by runId",
     );
 
     tempProjectRootB = fs.mkdtempSync(path.join(os.tmpdir(), "devrun-smoke-b-"));

@@ -31,6 +31,7 @@ export type ServiceRuntimeState = {
   ready?: boolean;
   runId?: string;
   lastRunId?: string;
+  logFilePath?: string;
   startedAt?: string;
   terminalMode?: TerminalMode;
   ptyAvailable?: boolean;
@@ -48,6 +49,7 @@ export type RunningService = {
   serviceName: string;
   startedAt: string;
   runId: string;
+  logFilePath?: string;
   status: ServiceStatus;
   ready: boolean;
   terminalMode: TerminalMode;
