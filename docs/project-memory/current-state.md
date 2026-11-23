@@ -34,4 +34,6 @@ Updated: 2026-11-21
 
 ## Known problems
 
+- The live instance runs under `tsx watch`, so editing `src/backend/` reloads it and stops
+  every managed service. Restart the services you need afterwards.
 - No built-in per-service CPU or memory view (inferred from the battery investigation).
