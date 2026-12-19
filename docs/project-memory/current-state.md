@@ -42,8 +42,3 @@ Updated: 2026-11-24
   until they were restarted. Restart the services you need afterwards.
 - Service load shows up as iTerm in Activity Monitor.
 - No built-in per-service CPU or memory view (inferred from the battery investigation).
-
-## Likely next steps
-
-- Make backend edits safe for running services, for example by running the live
-  instance without watch mode or keeping services alive across a reload.
